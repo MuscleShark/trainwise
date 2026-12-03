@@ -44,6 +44,7 @@ struct CardioSection: View {
                     .accessibilityLabel(Text("How to do \(exercise.name(chinese: AppLanguage.isChinese))"))
                 }
                 Menu {
+                    ExerciseOrderButtons(session: session, item: item)
                     Button("Remove", systemImage: "trash", role: .destructive) {
                         // A Watch workout taken out of the workout isn't imported again.
                         for id in item.sets.compactMap(\.healthkitWorkoutId) { health.forgetWatchWorkout(id) }

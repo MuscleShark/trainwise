@@ -98,22 +98,56 @@ final class IronSageUITests: XCTestCase {
         let done = app.buttons["exerciseDone"].firstMatch
         scrollIntoClearView(done)
         done.tap()
-        // Back squat folds to one row; its set fields go.
+        // Back squat folds to one row, its set fields go, and it moves below the
+        // exercises still to do: Romanian deadlift is next, at the top.
         let folded = app.buttons["showSets"].firstMatch
-        XCTAssertTrue(folded.waitForExistence(timeout: 5))
+        scrollIntoClearView(folded)
         XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label BEGINSWITH '1 of '")).firstMatch.exists)
         XCTAssertFalse(app.buttons["Mark not done"].exists)
+        let doneHeader = app.staticTexts["Done exercises"].firstMatch
+        XCTAssertTrue(doneHeader.exists)
+        XCTAssertLessThan(doneHeader.frame.minY, folded.frame.minY)
+        scrollToTop(until: app.staticTexts["Romanian deadlift"].firstMatch)
+        assertFirst(app.staticTexts["Romanian deadlift"].firstMatch, before: app.staticTexts["Back squat"].firstMatch)
 
         // Still folded after hiding the workout and opening it again.
         app.buttons["Hide"].tap()
         let bar = app.buttons.containing(NSPredicate(format: "label CONTAINS ' sets'")).firstMatch
         XCTAssertTrue(bar.waitForExistence(timeout: 10))
         bar.tap()
-        // The first exercise, so it opens near the top: no scrolling needed.
-        XCTAssertTrue(folded.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.navigationBars["Workout"].waitForExistence(timeout: 10))
+        scrollIntoClearView(folded)
+        // Opened again, it's the next to do: back at the top.
         folded.tap()
-        XCTAssertTrue(app.buttons["Mark not done"].firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Done exercises"].firstMatch.waitForNonExistence(timeout: 5))
         XCTAssertFalse(app.buttons["showSets"].exists)
+        scrollToTop(until: app.buttons["Mark not done"].firstMatch)
+        scrollToTop(until: app.staticTexts["Back squat"].firstMatch)
+        assertFirst(app.staticTexts["Back squat"].firstMatch, before: app.staticTexts["Romanian deadlift"].firstMatch)
+    }
+
+    func testAnExerciseCanBeDoneNextFromItsMenu() {
+        let start = app.buttons["startUpNext"]
+        XCTAssertTrue(start.waitForExistence(timeout: 15))
+        start.tap()
+        XCTAssertTrue(app.navigationBars["Workout"].waitForExistence(timeout: 10))
+        let deadlift = app.staticTexts["Romanian deadlift"].firstMatch
+        XCTAssertTrue(deadlift.waitForExistence(timeout: 10))
+        XCTAssertLessThan(app.staticTexts["Back squat"].firstMatch.frame.minY, deadlift.frame.minY)
+
+        // The second exercise's menu: Do this next puts it first.
+        app.buttons.matching(NSPredicate(format: "label == %@", "Exercise options")).element(boundBy: 1).tap()
+        app.buttons["Do this next"].tap()
+        XCTAssertTrue(deadlift.waitForExistence(timeout: 5))
+        XCTAssertLessThan(deadlift.frame.minY, app.staticTexts["Back squat"].firstMatch.frame.minY)
+
+        // Reorder exercises lists them by name, to drag.
+        app.buttons["Exercise options"].firstMatch.tap()
+        app.buttons["Reorder exercises…"].tap()
+        XCTAssertTrue(app.navigationBars["Exercise order"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons.containing(NSPredicate(format: "label BEGINSWITH 'Reorder'")).firstMatch.exists)
+        app.navigationBars["Exercise order"].buttons["Done"].tap()
+        XCTAssertTrue(app.navigationBars["Workout"].waitForExistence(timeout: 5))
     }
 
     func testTheKeyboardGoesOnWithNextAndClosesOnATapOutside() {
@@ -593,6 +627,20 @@ final class IronSageUITests: XCTestCase {
     /// the list, so a tap on a part they cover lands on the bar, and a tap on a list
     /// that is still moving only stops it. A fast swipe goes a different distance each
     /// time, which can leave the element under the navigation bar, so swipes are slow.
+    /// Swipes down, slowly, until an element near the top of the list can be tapped.
+    private func scrollToTop(until element: XCUIElement) {
+        for _ in 0..<5 where !(element.exists && element.isHittable) {
+            app.swipeDown(velocity: .slow)
+        }
+        XCTAssertTrue(element.waitForExistence(timeout: 5))
+    }
+
+    /// The first element is above the second, or the second is off screen below it.
+    private func assertFirst(_ first: XCUIElement, before second: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertTrue(first.exists, file: file, line: line)
+        XCTAssertTrue(!second.exists || first.frame.minY < second.frame.minY, "\(second) is above \(first)", file: file, line: line)
+    }
+
     private func scrollIntoClearView(_ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
         let top = app.navigationBars.firstMatch
         let bottom = app.tabBars.firstMatch
