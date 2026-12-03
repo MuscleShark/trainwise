@@ -35,11 +35,18 @@ struct WorkoutView: View {
                     }
                 }
 
-                ForEach(session.workout.exercises) { item in
-                    if store.exercises[item.exerciseId]?.isCardio == true {
-                        CardioSection(session: session, item: item) { info = $0 }
-                    } else {
-                        ExerciseSection(session: session, item: item, focus: $focus) { info = $0 }
+                // Still to do first, in order; then those done, folded, in the order they
+                // were done, so the next exercise is always near the top.
+                ForEach(session.upcoming) { item in
+                    exerciseSection(item)
+                }
+                if !session.finished.isEmpty {
+                    Section {
+                    } header: {
+                        Text("Done exercises")
+                    }
+                    ForEach(session.finished) { item in
+                        exerciseSection(item)
                     }
                 }
 
@@ -172,6 +179,9 @@ struct WorkoutView: View {
             .sheet(item: $finished, onDismiss: { dismiss() }) { workout in
                 WorkoutSummaryView(workout: workout)
             }
+            .sheet(isPresented: Binding(get: { session.isReordering }, set: { session.isReordering = $0 })) {
+                ReorderExercisesView(session: session)
+            }
             .sheet(item: $info) { exercise in
                 ExerciseInfoView(exercise: exercise)
             }
@@ -192,6 +202,14 @@ struct WorkoutView: View {
             return .weight(item.sets[index + 1].id, exercise: item.id)
         case nil:
             return nil
+        }
+    }
+
+    @ViewBuilder private func exerciseSection(_ item: WorkoutExercise) -> some View {
+        if store.exercises[item.exerciseId]?.isCardio == true {
+            CardioSection(session: session, item: item) { info = $0 }
+        } else {
+            ExerciseSection(session: session, item: item, focus: $focus) { info = $0 }
         }
     }
 
@@ -370,6 +388,7 @@ private struct ExerciseHeader: View {
                 }
             }
             .pickerStyle(.menu)
+            ExerciseOrderButtons(session: session, item: item)
             Button("Remove exercise", systemImage: "trash", role: .destructive) {
                 session.update { $0.exercises.removeAll { $0.id == item.id } }
             }
@@ -774,5 +793,65 @@ private struct RestTimerBar: View {
             }
             .sensoryFeedback(.warning, trigger: remaining <= 0)
         }
+    }
+}
+
+/// In an exercise's menu: make it the next to do, or reorder them all.
+struct ExerciseOrderButtons: View {
+    let session: WorkoutSession
+    let item: WorkoutExercise
+
+    var body: some View {
+        let upcoming = session.upcoming
+        if !session.isEditing, upcoming.first?.id != item.id, upcoming.contains(where: { $0.id == item.id }) {
+            Button("Do this next", systemImage: "arrow.up.to.line") {
+                withAnimation { session.doNext(item.id) }
+            }
+        }
+        if upcoming.count > 1 {
+            Button("Reorder exercises…", systemImage: "arrow.up.arrow.down") {
+                session.isReordering = true
+            }
+        }
+    }
+}
+
+/// The exercises still to do by name only, to drag into another order without
+/// scrolling past their sets.
+private struct ReorderExercisesView: View {
+    let session: WorkoutSession
+    @Environment(LocalStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    ForEach(session.upcoming) { item in
+                        HStack(spacing: 12) {
+                            ExerciseThumbnail(exercise: store.exercises[item.exerciseId], size: 32, background: Color(.secondarySystemGroupedBackground))
+                            Text(store.exerciseName(item.exerciseId))
+                        }
+                    }
+                    .onMove { source, destination in
+                        session.moveUpcoming(fromOffsets: source, toOffset: destination)
+                    }
+                } footer: {
+                    if !session.isEditing && !session.finished.isEmpty {
+                        Text("Exercises you've finished stay at the bottom, in the order you did them.")
+                    }
+                }
+            }
+            .environment(\.editMode, .constant(.active))
+            .brandBackground()
+            .navigationTitle("Exercise order")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
     }
 }

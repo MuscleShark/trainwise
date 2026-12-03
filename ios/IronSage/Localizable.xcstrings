@@ -1698,12 +1698,32 @@
         }
       }
     },
+    "Do this next" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下一个做这个"
+          }
+        }
+      }
+    },
     "Done" : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "完成"
+          }
+        }
+      }
+    },
+    "Done exercises" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已完成"
           }
         }
       }
@@ -1978,12 +1998,32 @@
         }
       }
     },
+    "Exercise order" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "动作顺序"
+          }
+        }
+      }
+    },
     "Exercises" : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "动作"
+          }
+        }
+      }
+    },
+    "Exercises you've finished stay at the bottom, in the order you did them." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "做完的动作按完成的先后排在最后。"
           }
         }
       }
@@ -4445,6 +4485,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ 续订"
+          }
+        }
+      }
+    },
+    "Reorder exercises…" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "调整顺序…"
           }
         }
       }

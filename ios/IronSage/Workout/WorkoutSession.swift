@@ -1,6 +1,7 @@
 import Foundation
 import IronSageCore
 import IronSageStore
+import SwiftUI
 import UserNotifications
 
 /// The workout being logged. Every change is saved to the phone at once, so closing
@@ -10,10 +11,24 @@ import UserNotifications
 final class WorkoutSession: Identifiable {
     private(set) var workout: Workout
     private(set) var restTimer: RestTimer?
-    /// Exercises marked done, folded to one row so the next one is in reach. Kept on
-    /// the phone with the workout's id, so hiding the screen or closing the app keeps
-    /// them folded; not sent to the API.
+    /// Exercises marked done, folded to one row at the bottom so the next one is in
+    /// reach. Kept on the phone with the workout's id, so hiding the screen or closing
+    /// the app keeps them folded; not sent to the API.
     private(set) var doneExerciseIDs: Set<UUID> = []
+
+    /// The Reorder sheet is open: asked for from any exercise's menu.
+    var isReordering = false
+
+    /// The exercises still to do, in the order they'll be done. Editing a finished
+    /// workout, every exercise.
+    var upcoming: [WorkoutExercise] {
+        isEditing ? workout.exercises : workout.exercises.filter { !doneExerciseIDs.contains($0.id) }
+    }
+
+    /// The exercises marked done, in the order they were done: shown last, folded.
+    var finished: [WorkoutExercise] {
+        isEditing ? [] : workout.exercises.filter { doneExerciseIDs.contains($0.id) }
+    }
 
     @ObservationIgnored private let store: LocalStore
     /// Each exercise's suggestion, worked out once: it explains how the sets were
@@ -101,14 +116,42 @@ final class WorkoutSession: Identifiable {
         }
     }
 
-    /// Folds an exercise once it's done, or opens it again.
+    /// Folds an exercise once it's done and moves it after the others done, so the
+    /// workout keeps the order it was done in; or opens it again, as the next to do.
     func setDone(_ done: Bool, exerciseID: UUID) {
+        guard let item = workout.exercises.first(where: { $0.id == exerciseID }) else { return }
         if done {
             doneExerciseIDs.insert(exerciseID)
+            arrange(finished: finished.filter { $0.id != exerciseID } + [item], upcoming: upcoming)
         } else {
             doneExerciseIDs.remove(exerciseID)
+            arrange(finished: finished, upcoming: [item] + upcoming.filter { $0.id != exerciseID })
         }
         DoneExercises.save(doneExerciseIDs, for: workout.id)
+    }
+
+    /// Makes an exercise the next to do, as when its machine comes free.
+    func doNext(_ exerciseID: UUID) {
+        guard let item = upcoming.first(where: { $0.id == exerciseID }) else { return }
+        arrange(finished: finished, upcoming: [item] + upcoming.filter { $0.id != exerciseID })
+    }
+
+    /// Reorders the exercises still to do (all of them, editing a finished workout).
+    func moveUpcoming(fromOffsets source: IndexSet, toOffset destination: Int) {
+        var moved = upcoming
+        moved.move(fromOffsets: source, toOffset: destination)
+        arrange(finished: finished, upcoming: moved)
+    }
+
+    /// The workout's exercises: those done first, in the order they were done (as the
+    /// finished workout records them), then the rest. The screen shows them the other
+    /// way round.
+    private func arrange(finished: [WorkoutExercise], upcoming: [WorkoutExercise]) {
+        let order = (finished + upcoming).map(\.id)
+        update { workout in
+            let byID = Dictionary(uniqueKeysWithValues: workout.exercises.map { ($0.id, $0) })
+            workout.exercises = order.compactMap { byID[$0] }
+        }
     }
 
     /// Adds cardio logged in the add-cardio sheet, already done.
